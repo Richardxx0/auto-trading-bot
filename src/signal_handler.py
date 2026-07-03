@@ -93,7 +93,7 @@ class SignalHandler:
         self._active_signals: set[tuple[str, str, int]] = set()
 
         self._pos_service = PositionService(self._exchange)
-
+        self._replacement = PositionReplacementManager(config)
         self._symbol_locks: dict[str, asyncio.Lock] = {}
 
         self._dedup: dict[str, dict] = {}

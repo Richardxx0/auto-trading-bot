@@ -404,7 +404,7 @@ class PositionMonitor:
                 self._exit_pending.pop(symbol, None)
 
         # ?? ?????????????? ?????????????
-        cur = len(trades)
+        cur = len(positions)
         if cur != self._last_health_count:
             logger.info("[HEALTH] ????: %d/%d", cur, self._cfg.max_open_positions)
             self._last_health_count = cur
