@@ -55,6 +55,7 @@ from src.risk_manager import RiskManager
 from src.analyzer import TechnicalAnalyzer
 from src import dedup_service
 from src.position_service import PositionService
+from src.position_replacement import PositionReplacementManager
 
 from dashboard import trade_store as ts
 
@@ -152,7 +153,7 @@ class SignalHandler:
 
 
 
-    async def on_web_signal(self, symbol: str, price: float, alert_count: int = 1) -> str:
+    async def on_web_signal(self, symbol: str, price: float, alert_count: int = 1, score: int = 0) -> str:
 
         """返回开单结果: 已开单 / 跳过 / 失败"""
 
@@ -171,7 +172,7 @@ class SignalHandler:
                 "price": price,
 
                 "alert_count": alert_count,
-
+                "score": score,
             }
 
             await self._处理解析后的信号(signal, "yss-signal.com")
@@ -384,18 +385,14 @@ class SignalHandler:
         effective_count = open_count - _runner_cnt
 
         if effective_count >= self._cfg.max_open_positions:
-
-            logger.info(
-
-                "【风控】已达最大持仓数 %d/%d，跳过 %s",
-
-                open_count, self._cfg.max_open_positions, contract_symbol,
-
-            )
-
-            self._标记去重(contract_symbol, signal_type.upper(), alert_count)
-
-            return
+            replaced = await self._try_replace(contract_symbol, signal_score, signal_type.upper(), alert_count)
+            if replaced:
+                logger.info("【风控】替换成功，继续开仓 %s", contract_symbol)
+            else:
+                logger.info("【风控】已达最大持仓数 %d/%d，跳过 %s",
+                            open_count, self._cfg.max_open_positions, contract_symbol)
+                self._标记去重(contract_symbol, signal_type.upper(), alert_count)
+                return
 
 
 
@@ -825,6 +822,7 @@ class SignalHandler:
         # 第4步：双层去重（内存 + 持久化）
         sig_type = signal.get("signal_type", "LONG").upper()
         sig_count = signal.get("alert_count", 0)
+        signal_score = signal.get("score", 0)
         signal_key = (contract_symbol, sig_type, sig_count)
         if signal_key in self._active_signals:
             logger.info("【第4步】信号 %s 已处理，跳过", contract_symbol)
@@ -900,18 +898,14 @@ class SignalHandler:
         open_count = self._pos_service.get_open_positions_count() if self._pos_service else 0
 
         if open_count >= self._cfg.max_open_positions:
-
-            logger.info(
-
-                "【风控】已达最大持仓数 %d/%d，跳过 %s",
-
-                open_count, self._cfg.max_open_positions, contract_symbol,
-
-            )
-
-            self._标记去重(contract_symbol, sig_type, sig_count)
-
-            return
+            replaced = await self._try_replace(contract_symbol, signal_score, sig_type, sig_count)
+            if replaced:
+                logger.info("【风控】替换成功，继续开仓 %s", contract_symbol)
+            else:
+                logger.info("【风控】已达最大持仓数 %d/%d，跳过 %s",
+                            open_count, self._cfg.max_open_positions, contract_symbol)
+                self._标记去重(contract_symbol, sig_type, sig_count)
+                return
 
 
 
@@ -1393,6 +1387,78 @@ class SignalHandler:
 
 
 
+    async def _try_replace(self, symbol: str, new_score: int, sig_type: str, alert_count: int) -> bool:
+        if new_score <= 0:
+            self._replacement.record_skip_replace("no_score")
+            return False
+        positions = self._pos_service.get_open_positions()
+        trades = [t for t in ts.load_all() if t.get("status") == "OPEN"]
+        victim, priority, reason = self._replacement.find_victim(positions, trades)
+        if not victim:
+            self._replacement.record_skip_replace("no_victim")
+            return False
+        victim_sym = victim.get("symbol", "")
+        victim_trade = {t["symbol"]: t for t in trades}.get(victim_sym, {})
+        victim_score = victim_trade.get("entry_score", 0)
+        should_replace, edge = self._replacement.should_replace(new_score, victim_score)
+        if not should_replace:
+            logger.info("[SkipReplace] new=%s score=%d victim=%s entry_score=%d edge=%d threshold=%d",
+                        symbol, new_score, victim_sym, victim_score, edge, self._cfg.replace_threshold)
+            self._replacement.record_skip_replace("low_edge")
+            return False
+        if not self._replacement.check_cooldown():
+            logger.info("[SkipReplace] %s -> %s: cooldown", symbol, victim_sym)
+            self._replacement.record_skip_replace("cooldown")
+            return False
+        can_replace, today_cnt = self._replacement.check_daily_limit()
+        if not can_replace:
+            logger.info("[SkipReplace] %s -> %s: daily limit %d", symbol, victim_sym, today_cnt)
+            self._replacement.record_skip_replace("daily_limit")
+            return False
+
+        victim_pnl = 0
+        victim_hold = 0
+        v_qty = abs(float(victim.get("position_amt", 0) or 0))
+        v_mark = float(victim.get("mark_price", 0) or 0)
+        if v_qty * v_mark > 0:
+            victim_pnl = victim["unrealized_pnl"] / (v_qty * v_mark) * 100
+        ot = victim_trade.get("open_time", "")
+        if ot:
+            try:
+                from datetime import datetime
+                import time
+                victim_hold = (time.time() - datetime.strptime(ot, "%Y-%m-%d %H:%M:%S").timestamp()) / 3600
+            except:
+                pass
+
+        self._replacement.record_would_replace(symbol, new_score, victim_sym, victim_score, edge, priority, reason)
+
+        if not self._cfg.enable_position_replacement:
+            logger.info(
+                "[WouldReplace] new=%s score=%d victim=%s entry_score=%d "
+                "pnl=%.1f%% hold=%.1fh edge=%d priority=%d reason=%s",
+                symbol, new_score, victim_sym, victim_score,
+                victim_pnl, victim_hold, edge, priority, reason
+            )
+            return False
+
+        logger.info("[REPLACE] new=%s(%d) -> victim=%s(%d) edge=%d reason=%s",
+                    symbol, new_score, victim_sym, victim_score, edge, reason)
+        try:
+            self._exchange.close_position_full(victim_sym)
+            if victim_trade.get("id"):
+                from dashboard import trade_store as ts_ts
+                from src.trade_constants import CloseReason as CR
+                ts_ts.close_trade(victim_trade["id"], realized_pnl=None, close_price=None, close_reason=CR.REPLACED)
+                from src import dedup_service
+                dedup_service.set_status(victim_sym, "CLOSED")
+            self._replacement.record_replacement()
+            logger.info("[REPLACE] %s closed, opening %s", victim_sym, symbol)
+            return True
+        except Exception as exc:
+            logger.error("[REPLACE] failed %s -> %s: %s", victim_sym, symbol, exc)
+            return False
+
     async def _执行市价开仓(
 
         self,
@@ -1712,6 +1778,8 @@ class SignalHandler:
             "direction": "LONG",
 
             "entry_price": limit_price,
+
+            "entry_score": signal_score,
 
             "sl": sl_price,
 

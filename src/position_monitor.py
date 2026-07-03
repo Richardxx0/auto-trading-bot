@@ -45,7 +45,9 @@ class PositionMonitor:
         self._exit_pending: dict[str, int] = {}          # ???????
         self._peak_prices_dirty: bool = False            # ?????
         self._last_peak_flush: float = 0                 # ??????
-        self._recovery_complete: bool = False             # ????????
+        self._recovery_complete: bool = False
+        self._reconciling: bool = False
+        self._last_reconcile_time: float = 0             # ????????
 
     # ?? ???? ??????????????????????????????????
 
@@ -71,6 +73,14 @@ class PositionMonitor:
                 await self._check()
             except Exception as exc:
                 logger.exception("PosMon error: " + str(exc))
+                        # ????????????
+            rc_interval = getattr(self._cfg, "position_reconcile_interval", 60)
+            if time.time() - self._last_reconcile_time >= rc_interval:
+                try:
+                    self._reconcile_position_limit()
+                    self._last_reconcile_time = time.time()
+                except Exception as exc:
+                    logger.warning("[RECONCILE] ??????: %s", exc)
             await asyncio.sleep(interval)
 
     def stop(self):
@@ -242,6 +252,58 @@ class PositionMonitor:
         return peak * (1.0 - self._cfg.trailing_callback_pct)
 
     # ?? ????? ????????????????????????????????
+
+    async def _reconcile_position_limit(self) -> None:
+        """????????????????????????????"""
+        if self._reconciling:
+            return
+        self._reconciling = True
+        try:
+            positions = self._pos_service.get_open_positions()
+            if len(positions) <= self._cfg.max_open_positions:
+                return
+            logger.info("[RECONCILE] ?? %d > %d, ????",
+                        len(positions), self._cfg.max_open_positions)
+            from datetime import datetime
+            now_ts = time.time()
+            trades_map = {t["symbol"]: t for t in ts.load_all() if t.get("status") == "OPEN"}
+            candidates = []
+            for p in positions:
+                sym = p["symbol"]
+                entry = trades_map.get(sym, {}).get("entry_price", 0) or float(p.get("entry_price", 0) or 0)
+                mark = float(p.get("mark_price", 0) or 0)
+                qty = abs(float(p.get("position_amt", 0) or 0))
+                if qty < 0.001:
+                    continue
+                notional = qty * mark
+                pnl_pct = p["unrealized_pnl"] / notional if notional > 0 else 0
+                ot = trades_map.get(sym, {}).get("open_time", "")
+                hold_h = 0
+                if ot:
+                    try:
+                        hold_h = (now_ts - datetime.strptime(ot, "%Y-%m-%d %H:%M:%S").timestamp()) / 3600
+                    except:
+                        pass
+                candidates.append((sym, pnl_pct, hold_h, p))
+            if not candidates:
+                return
+            # ???pnl?????????????
+            candidates.sort(key=lambda x: (x[1], -x[2]))
+            victim_sym = candidates[0][0]
+            victim_pos = candidates[0][3]
+            logger.info("[RECONCILE] ?? %s pnl=%.2f%% hold=%.1fh",
+                        victim_sym, candidates[0][1] * 100, candidates[0][2])
+            self._exch.close_position_full(victim_sym)
+            trade_entry = trades_map.get(victim_sym)
+            if trade_entry:
+                ts.close_trade(trade_entry["id"], realized_pnl=None, close_price=None,
+                               close_reason=CloseReason.SYNC)
+                dedup_service.set_status(victim_sym, "CLOSED")
+            logger.info("[RECONCILE] %s ????????", victim_sym)
+        except Exception as exc:
+            logger.warning("[RECONCILE] ????: %s", exc)
+        finally:
+            self._reconciling = False
 
     async def _check(self):
         if not self._recovery_complete:

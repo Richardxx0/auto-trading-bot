@@ -64,6 +64,7 @@ def add_trade(trade_data: dict) -> dict:
         "status": "OPEN",
         "realized_pnl": 0.0,
         "funding_fee": 0.0,
+        "entry_score": 0,
     }
     record.update(trade_data)
     # 在写入前强制标准化 symbol
