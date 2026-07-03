@@ -65,6 +65,20 @@ class Config:
     # ── 移动止损 ATR ────
     trailing_stop_atr_multiplier: float = 1.5
 
+
+    # ?????? ????????????????????????????????????
+    # ?????????????????????????????? trailing??.10 = 10%
+    trailing_trigger_pct: float = 0.10
+    # ?????????????????????????????????????????????
+    trailing_callback_pct: float = 0.10
+    # ??????????????????????????????0.003 = 0.3%
+    trailing_update_threshold: float = 0.003
+
+    # ????????? PositionMonitor ???????????????
+    position_monitor_interval: int = 5
+    # ??????????????????????????????
+    peak_state_file: str = "data/peak_prices.json"
+
     # ── 熔断与风控 ────
     max_consecutive_losses: int = 3
     consecutive_loss_ban_hours: int = 4
@@ -115,6 +129,9 @@ class Config:
     # ── 运行参数 ──────────────────────────────────────────────
     log_level: str = "INFO"
     log_file: str = ""  # 空字符串表示仅输出到 stderr
+
+    # 代理地址（格式: http://user:pass@host:port，留空则直连）
+    https_proxy: str = ""
 
     @property
     def is_valid(self) -> bool:
@@ -179,6 +196,11 @@ def load_config(env_file: str | None = None) -> Config:
         max_margin_pct=float(os.environ.get("MAX_MARGIN_PCT", "0.10")),
        trailing_stop_activation_pct=float(os.environ.get("TRAILING_STOP_ACTIVATION_PCT", "0.012")),
         trailing_stop_distance_pct=float(os.environ.get("TRAILING_STOP_DISTANCE_PCT", "0.002")),
+        trailing_trigger_pct=float(os.environ.get("TRAILING_TRIGGER_PCT", "0.10")),
+        trailing_callback_pct=float(os.environ.get("TRAILING_CALLBACK_PCT", "0.10")),
+        trailing_update_threshold=float(os.environ.get("TRAILING_UPDATE_THRESHOLD", "0.003")),
+        position_monitor_interval=int(os.environ.get("POSITION_MONITOR_INTERVAL", "5")),
+        peak_state_file=os.environ.get("PEAK_STATE_FILE", "data/peak_prices.json"),
         log_level=os.environ.get("LOG_LEVEL", "INFO"),
         analysis_timeframe=os.environ.get("ANALYSIS_TIMEFRAME", "4h"),
         regime_min_confirm_bars=int(os.environ.get("REGIME_MIN_CONFIRM_BARS", "1")),
@@ -192,6 +214,7 @@ def load_config(env_file: str | None = None) -> Config:
         analysis_volatile_atr_ratio=float(os.environ.get("ANALYSIS_VOLATILE_ATR_RATIO", "1.5")),
         limit_order_timeout=int(os.environ.get("LIMIT_ORDER_TIMEOUT", "7200")),
         limit_order_check_interval=int(os.environ.get("LIMIT_ORDER_CHECK_INTERVAL", "30")),
+        https_proxy=os.environ.get("HTTPS_PROXY", ""),
         log_file=os.environ.get("LOG_FILE", ""),
     )
 

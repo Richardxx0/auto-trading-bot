@@ -1457,8 +1457,7 @@ class SignalHandler:
             sl_price = max(analysis["sl_price"], risk_sl)
             tp_levels = []
             for lv in analysis["tp_levels"]:
-                capped = min(lv["price"], risk_tp)
-                tp_levels.append({"price": capped, "qty_pct": lv["qty_pct"], "label": lv["label"]})
+                tp_levels.append({"price": lv["price"], "qty_pct": lv["qty_pct"], "label": lv["label"]})
             logger.info("  é£æ§æ¶æSL/TP: SL=%.8f  TP=%s",
                         sl_price,
                         ", ".join(f"{lv[chr(108)+chr(97)+chr(98)+chr(101)+chr(108)]}={lv[chr(112)+chr(114)+chr(105)+chr(99)+chr(101)]}"
@@ -1631,8 +1630,7 @@ class SignalHandler:
             sl_price = max(analysis["sl_price"], risk_sl)
             tp_levels = []
             for lv in analysis["tp_levels"]:
-                capped = min(lv["price"], risk_tp)
-                tp_levels.append({"price": capped, "qty_pct": lv["qty_pct"], "label": lv["label"]})
+                tp_levels.append({"price": lv["price"], "qty_pct": lv["qty_pct"], "label": lv["label"]})
             logger.info("  é£æ§æ¶æSL/TP: SL=%.8f  TP=%s",
                         sl_price,
                         ", ".join(f"{lv[chr(108)+chr(97)+chr(98)+chr(101)+chr(108)]}={lv[chr(112)+chr(114)+chr(105)+chr(99)+chr(101)]}"

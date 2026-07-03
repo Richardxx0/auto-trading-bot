@@ -51,3 +51,6 @@ proxy.log
 # Proxy / tunnel launchers
 start_proxy.*
 start_tunnel.*
+
+# Peak state (auto-generated)
+data/*.json

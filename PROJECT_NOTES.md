@@ -255,6 +255,46 @@ Layer 1: Truth Layer
 
 ---
 
+### 2026-07-03: V1 — Trailing Stop + 无限 TP + 启动恢复
+
+**动机**：将退出策略从固定锁盈（4%/10%/15%）升级为动态 Trailing Stop 趋势跟踪系统。
+
+| 文件 | 操作 | 说明 |
+|---|---|---|
+| config/settings.py | 修改 | 新增5个配置项：trailing_trigger_pct / trailing_callback_pct / trailing_update_threshold / position_monitor_interval / peak_state_file |
+| src/signal_handler.py | 修改 | 删除两处 capped = min(...)，放开 ATR 自适应 TP 无上限 |
+| src/position_monitor.py | 重写 | 从固定锁盈状态机重构为 Trailing Stop 系统 |
+| .env | 修改 | 移除旧 TRAILING_STOP_ACTIVATION/DISTANCE，新增5项配置 |
+| 新建 data/peak_prices.json | 新增 | 运行时自动创建，持久化峰值状态 |
+
+**PositionMonitor 重构说明**：
+
+旧架构（固定锁盈）：10s 轮询 → 4%锁盈 → 10%锁盈 → 15%锁盈
+
+新架构（动态 Trailing Stop）：
+- 5s 轮询
+- profit >= 6% → 保本 (entry x 1.002)
+- profit >= 10% → 启动 Trailing
+  - 每 5s 更新 peak_mark_price
+  - trail_sl = peak_mark x (1 - callback_pct)
+  - 阈值 0.3% 才撤单重挂
+  - 峰值涨幅 >= 5% 立即写盘 / 最长 60s 兜底 flush
+- 超时平仓：仅亏损仓 (4h & <= -3% → TIMEOUT_LOSS / 8h & <0% → TIMEOUT)
+- 盈利仓永不超时
+- 双确认退出（连续两轮跌破 trail 才平仓）
+
+**启动恢复流程**：
+- 加载 peak_prices.json
+- fetch_open_positions() + fetch_open_orders()
+- 清理陈旧状态 + 裸仓重建
+- 止损对齐 + 跌破首轮标记
+- _recovery_complete = True → 正常监控
+
+**新增状态字典**：_peak_prices (JSON持久化) / _sl_stage (可推导) / _current_sl (从交易所同步) / _exit_pending (仅内存)
+
+
+---
+
 ## 路线图
 
 | 阶段 | 内容 | 状态 |
@@ -262,7 +302,8 @@ Layer 1: Truth Layer
 | P0 | 统一持仓入口 + sync_positions + symbol_locks | ✅ 已完成 |
 | P1 | dedup 两层重构（内存+持久化，联动持仓状态） | ✅ 已完成 |
 | P2 | 仓位健康检查（TIMEOUT/TIMEOUT_LOSS）+ 残仓清理 + Dashboard 通知 | ✅ 已完成 |
-| P3 | 显式状态机 + SQLite + 多信号源 | 长期 |
+| P3 | V1: Trailing Stop + 无限 TP + 启动恢复 | ✅ 已完成 |
+| P4 | SQLite + 多信号源 | 长期 |
 
 ---
 

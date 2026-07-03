@@ -23,6 +23,7 @@ from src.position_service import PositionService
 from dashboard import trade_store as ts
 from dashboard import event_log as el
 from dashboard import asset_history
+from datetime import datetime
 import urllib.request
 import urllib.error
 
@@ -84,6 +85,38 @@ def _fetch_dashboard_data() -> dict | None:
 
     trades = ts.load_all()
 
+    income_records = _exchange.fetch_income_history(limit=1000) if _exchange else []
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    daily_pnl = {}
+    today_coin_pnl = {}
+    for r in income_records:
+        try:
+            ts_ms = int(r.get("time", 0))
+            d = datetime.fromtimestamp(ts_ms / 1000).strftime("%Y-%m-%d")
+            amt = float(r.get("income", 0))
+            sym = r.get("symbol", "")
+            daily_pnl[d] = daily_pnl.get(d, 0) + amt
+            if d == today_str and sym:
+                today_coin_pnl[sym] = today_coin_pnl.get(sym, 0) + amt
+        except Exception:
+            pass
+    win_coins = sum(1 for v in today_coin_pnl.values() if v > 0)
+    total_coins = len(today_coin_pnl)
+    today_win_rate = round(win_coins / total_coins * 100, 1) if total_coins > 0 else 0.0
+    realized_pnl_today = 0.0
+    try:
+        history = asset_history.load_history()
+        baseline = None
+        for h in history:
+            if h.get("time", "").startswith(today_str):
+                baseline = float(h.get("balance", 0))
+                break
+        if baseline is not None and _position_service:
+            acct = _position_service.get_account_info()
+            curr_bal = float(acct.get("totalWalletBalance", 0))
+            realized_pnl_today = round(curr_bal - baseline, 2)
+    except Exception:
+        pass
     try:
         positions = _position_service.get_open_positions() if _position_service else []
     except Exception as e:
@@ -145,6 +178,7 @@ def _fetch_dashboard_data() -> dict | None:
         float(r.get("margin", 0) or 0) for r in merged if r.get("status") == "OPEN"
     )
 
+    daily_pnl_list = [{"date": d, "pnl": round(v, 2)} for d, v in sorted(daily_pnl.items())]
     return {
         "trades": merged,
         "summary": {
@@ -153,6 +187,9 @@ def _fetch_dashboard_data() -> dict | None:
             "total_margin": round(total_margin, 4),
             "total_trades": len(merged),
         },
+        "daily_pnl": daily_pnl_list,
+        "today_win_rate": today_win_rate,
+        "realized_pnl_today": realized_pnl_today,
         "timestamp": time.strftime("%H:%M:%S"),
     }
 
@@ -179,6 +216,7 @@ def api_data():
         }
     except Exception as e:
         add_log("ERROR", f"获取余额失败: {e}")
+    data["asset_history"] = asset_history.get_recent(limit=720)
     return jsonify(data)
 
 
@@ -276,40 +314,15 @@ def on_ping():
 # ── 启动 ──────────────────────────────────────
 
 
-def binance_speed_test(is_testnet=True):
-    url = "https://testnet.binancefuture.com/fapi/v1/time" if is_testnet else "https://fapi.binance.com/fapi/v1/time"
-    try:
-        start_time = time.time()
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urllib.request.urlopen(req, timeout=2) as response:
-            if response.getcode() == 200:
-                return int((time.time() - start_time) * 1000)
-    except urllib.error.URLError as e:
-        print(f"[测速警告] 币安连接失败 (Testnet={is_testnet}): {e}")
-    except Exception as e:
-        print(f"[测速错误]: {e}")
-    return None
 
 def bgcolor_heartbeat_thread():
     add_log("INFO", "心跳线程已启动")
     global _cfg
-    print("[心跳线程] 等待交易引擎配置初始化...")
     while _cfg is None:
         time.sleep(0.5)
-    add_log("INFO", "延迟测速开始")
-    print("[心跳] ready")
+    add_log("INFO", "心跳线程已就绪")
     while True:
-        try:
-            is_mock = getattr(_cfg, 'BINANCE_TESTNET', True)
-            delay = binance_speed_test(is_testnet=is_mock)
-            # Binance delay logged via heartbeat event
-            if delay is not None:
-                socketio.emit('heartbeat', {'binance_delay': delay, 'is_mock': is_mock})
-            else:
-                socketio.emit('heartbeat', {'binance_delay': 999, 'is_mock': is_mock})
-        except Exception as err:
-            print(f"[心跳线程异常]: {err}")
-        time.sleep(3)  # 15分钟
+        time.sleep(600)
 
 
 def _event_poller():

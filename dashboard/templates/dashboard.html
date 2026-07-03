@@ -122,7 +122,18 @@
         <div class="glass-panel p-4"><p class="text-xs text-slate-400 mb-1">账户权益</p><p id="stat-equity" class="text-lg font-extrabold">124,500.00</p></div>
         <div class="glass-panel p-4"><p class="text-xs text-slate-400 mb-1">可用余额</p><p id="stat-balance" class="text-lg font-extrabold text-emerald-400">98,420.50</p></div>
         <div class="glass-panel p-4"><p class="text-xs text-slate-400 mb-1">保证金占用</p><p id="stat-margin" class="text-lg font-extrabold">26,079.50</p></div>
-        <div class="glass-panel p-4"><p class="text-xs text-slate-400 mb-1">持仓数量</p><p id="stat-count" class="text-lg font-extrabold text-indigo-400">3</p></div>
+        <div class="glass-panel p-4">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <p class="text-xs text-slate-400 mb-1">已实现盈亏</p>
+                                <p id="stat-realized-pnl" class="text-lg font-extrabold text-slate-300">0.00</p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-slate-400 mb-1">今日胜率</p>
+                                <p id="stat-win-rate" class="text-base font-extrabold text-rose-400">0.0%</p>
+                            </div>
+                        </div>
+                    </div>
         <div class="glass-panel p-4"><p class="text-xs text-slate-400 mb-1">当前浮动盈亏</p><p id="stat-unrealized" class="text-lg font-extrabold text-emerald-400">+1,450.00</p></div>
     </div>
 
@@ -215,10 +226,7 @@
                 <span class="text-slate-500">本地引擎:</span>
                 <span class="text-emerald-400 font-semibold">已启动</span>
             </div>
-            <div class="flex items-center space-x-1 border-l border-slate-800/80 pl-4">
-                <span class="text-slate-500">币安延迟:</span>
-                <span id="delay-binance" class="text-emerald-400 font-bold transition-all duration-300">等待中</span>
-            </div>
+
         </div>
         <div class="flex items-center space-x-4">
             <span id="header-timestamp" class="text-slate-300 font-semibold text-[11px]">00:00:00</span>
@@ -269,7 +277,6 @@ function loadDashboard() {
 
 function updateSummary(s) {
     if (!s) return;
-    $('stat-count').textContent = s.open_count || 0;
     $('stat-margin').textContent = Number(s.total_margin || 0).toFixed(2);
     var v = s.total_pnl || 0;
     var el = $('stat-unrealized');
@@ -396,9 +403,6 @@ function initSocketIO() {
     });
     socket.on('log', function(entry) { addLogEntry(entry); });
     socket.on('heartbeat', function(data) {
-        if (data && typeof window.updateBinanceDelay === 'function') {
-            window.updateBinanceDelay(data.binance_delay, data.is_mock);
-        }
     });
 }
 
@@ -494,8 +498,6 @@ function updateStructureData(totalEquityStr, coinDataArray) {
 }
 
 // 核心修改 7：修复延迟逻辑，统一底层更新函数，不再预留死数据，纯外源驱动
-var lastDelayRecvTime = 0;
-
 function updateExchangeDelay(exchange, ms) {
     var el = document.getElementById('delay-' + exchange);
     if (!el) return;
@@ -505,23 +507,6 @@ function updateExchangeDelay(exchange, ms) {
     else { el.className = 'text-rose-500 font-bold animate-pulse'; el.classList.add('blink'); }
 }
 
-function updateBinanceDelay(ms, isMock) {
-    var el = document.getElementById('delay-binance');
-    if (!el) return;
-    lastDelayRecvTime = Date.now();
-    var tag = isMock ? '[\u6a21\u62df] ' : '';
-    el.innerText = tag + ms + ' ms';
-    if (ms < 50) {
-        el.style.color = '#10b981';
-        el.classList.remove('blink');
-    } else if (ms <= 150) {
-        el.style.color = '#f59e0b';
-        el.classList.remove('blink');
-    } else {
-        el.style.color = '#f43f5e';
-        el.classList.add('blink');
-    }
-}
 
 // 本地默认兜底计算持仓占比（如果没有真实的外源全资产账户数据灌入，才显示此部分）
 function updateCharts() {
@@ -585,16 +570,6 @@ window.addEventListener('DOMContentLoaded', function() {
     initSocketIO();
     startAutoRefresh();
     
-    // \u5fc3\u8df3\u62a4\u822a\uff1a\u8d85\u8fc73\u79d2\u672a\u6536\u5230\u5ef6\u8fdf\u66f4\u65b0\u5219\u663e\u793a\u5df2\u65ad\u5f00
-    setInterval(function() {
-        var el = document.getElementById('delay-binance');
-        if (!el) return;
-        if (lastDelayRecvTime > 0 && Date.now() - lastDelayRecvTime > 3000) {
-            el.innerText = '\u5df2\u65ad\u5f00';
-            el.style.color = '#f43f5e';
-            el.classList.add('blink');
-        }
-    }, 1000);
 });
     </script>
 

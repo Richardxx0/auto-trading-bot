@@ -1,47 +1,251 @@
-﻿"""
-Position Monitor - price milestone state machine.
+"""
+Position Monitor ? trailing stop state machine with peak tracking.
 
 Logic:
-  profit>=6%   -> breakeven SL (entry*1.002)
-  profit>=10%  -> SL raised to +4%
+  ?? < 6%   ? ???? -2%?????????????
+  ?? >= 6%  ? ???entry ? 1.002?
+  ?? >= 10% ? ?? Trailing?peak_mark ? (1 - callback_pct)?
+  ?????? 4h ? -3% ? TIMEOUT_LOSS, 8h ? TIMEOUT
+  ?????????
 """
 import asyncio
+import json
+import os as _os
 import time
-from dashboard import event_log as el
 import logging
+from datetime import datetime
+from pathlib import Path
+
+from dashboard import event_log as el
 from core.exchange_service import ExchangeService
 from dashboard import trade_store as ts
 from src.position_service import PositionService
 from src.trade_constants import CloseReason
 from src import dedup_service
+
 logger = logging.getLogger(__name__)
 
+EPS = 1e-8  # ??????
+
+
 class PositionMonitor:
-    def __init__(self, exchange_service, config, position_service: PositionService | None = None):
+    def __init__(self, exchange_service, config, position_service=None):
         self._exch_service = exchange_service
         self._exch = exchange_service._exch
         self._cfg = config
         self._pos_service = position_service or PositionService(self._exch)
         self._running = False
-        self._sl_stage: dict[str, int] = {}
         self._checking = False
         self._last_health_count: int = -1
-        self._last_pos_data: dict = {}
+
+        # ? Trailing ?? ?
+        self._peak_prices: dict[str, float] = {}       # ???? mark_price
+        self._current_sl: dict[str, float] = {}         # ?????????
+        self._sl_stage: dict[str, int] = {}             # 0=??, 1=???
+        self._exit_pending: dict[str, int] = {}          # ???????
+        self._peak_prices_dirty: bool = False            # ?????
+        self._last_peak_flush: float = 0                 # ??????
+        self._recovery_complete: bool = False             # ????????
+
+    # ?? ???? ??????????????????????????????????
 
     async def start(self):
         self._running = True
-        logger.info("PosMon started (10s)")
+        interval = self._cfg.position_monitor_interval
+
+        t0 = time.time()
+        await self._sync_position_state()
+        dur = time.time() - t0
+        self._recovery_complete = True
+        logger.info(
+            "[RECOVERY COMPLETE] Positions=%d PeakState=%d Stops=%d Duration=%.1fs",
+            len(self._pos_service.get_open_positions()),
+            len(self._peak_prices),
+            len(self._current_sl),
+            dur,
+        )
+
+        logger.info("PosMon started (%ds interval)", interval)
         while self._running:
             try:
                 await self._check()
             except Exception as exc:
                 logger.exception("PosMon error: " + str(exc))
-            await asyncio.sleep(10)
+            await asyncio.sleep(interval)
 
     def stop(self):
         self._running = False
 
+    # ?? ????? ???????????????????????????????
+
+    def _load_peak_state(self) -> None:
+        path = self._peak_state_path()
+        if not path.exists():
+            return
+        try:
+            with open(str(path), "r", encoding="utf-8") as f:
+                data = json.load(f)
+            symbols = data.get("symbols", {})
+            for sym, state in symbols.items():
+                pp = state.get("peak_price", 0)
+                if pp > 0:
+                    self._peak_prices[sym] = pp
+        except Exception as exc:
+            logger.warning("Failed to load peak state: %s", exc)
+
+    def _save_peak_state(self) -> None:
+        symbols = {}
+        for sym, pp in self._peak_prices.items():
+            if pp > 0:
+                symbols[sym] = {"peak_price": pp}
+        data = {
+            "version": 1,
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "symbols": symbols,
+        }
+        path = self._peak_state_path()
+        tmp = str(path) + ".tmp"
+        try:
+            _os.makedirs(str(path.parent), exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            _os.replace(tmp, str(path))
+        except Exception as exc:
+            logger.warning("Failed to save peak state: %s", exc)
+
+    def _peak_state_path(self) -> Path:
+        base = Path(__file__).resolve().parent.parent
+        return base / self._cfg.peak_state_file
+
+    def _try_flush_peak_state(self, peak_increase_pct: float) -> None:
+        if not self._peak_prices_dirty:
+            return
+        now = time.time()
+        if (now - self._last_peak_flush >= 60) or (peak_increase_pct >= 0.05):
+            self._save_peak_state()
+            self._last_peak_flush = now
+            self._peak_prices_dirty = False
+
+    # ?? ???? ?????????????????????????????????
+
+    async def _sync_position_state(self) -> None:
+        """???????/??/????"""
+        self._load_peak_state()
+
+        try:
+            positions = self._pos_service.get_open_positions()
+            position_map = {p["symbol"]: p for p in positions}
+        except Exception as exc:
+            logger.error("[RECOVERY] Fetch positions failed: %s", exc)
+            return
+
+        # ??????????
+        try:
+            open_orders = self._exch._exch.fetch_open_orders() if hasattr(self._exch, "_exch") else []
+        except Exception as exc:
+            logger.warning("[RECOVERY] Fetch open orders failed: %s", exc)
+            open_orders = []
+
+        # ? symbol ???????
+        stop_prices: dict[str, list[float]] = {}
+        for o in open_orders:
+            sym = o.get("symbol", "")
+            if o.get("type") == "STOP_MARKET" and o.get("side") == "SELL":
+                sp = float(o.get("stopPrice", 0) or 0)
+                if sp > 0:
+                    stop_prices.setdefault(sym, []).append(sp)
+
+        # ????????????????
+        stale = [sym for sym in list(self._peak_prices.keys()) if sym not in position_map]
+        for sym in stale:
+            del self._peak_prices[sym]
+        if stale:
+            self._peak_prices_dirty = True
+
+        # ????
+        for sym, pos in position_map.items():
+            mark = float(pos.get("mark_price", 0) or 0)
+            entry = float(pos.get("entry_price", 0) or 0)
+            if mark <= 0 or entry <= 0:
+                continue
+
+            # ????
+            if sym not in self._peak_prices:
+                self._peak_prices[sym] = mark
+                self._peak_prices_dirty = True
+            else:
+                # ????????????
+                self._peak_prices[sym] = max(self._peak_prices[sym], mark)
+
+            # ?? stage
+            profit = (mark - entry) / entry
+            self._sl_stage[sym] = 1 if profit >= 0.06 else 0
+
+            # ?? _current_sl
+            sym_stops = stop_prices.get(sym, [])
+            if sym_stops:
+                self._current_sl[sym] = max(sym_stops)
+
+        # ????????????? ? ?????? -2%
+        for sym in list(position_map.keys()):
+            if sym in self._current_sl and self._current_sl[sym] > 0:
+                continue
+            pos = position_map[sym]
+            entry = float(pos.get("entry_price", 0) or 0)
+            cur_qty = abs(float(pos.get("position_amt", 0) or 0))
+            if entry <= 0 or cur_qty <= 0:
+                continue
+            sl_price = entry * (1.0 - self._cfg.stop_loss_pct)
+            try:
+                q = float(await self._exch_service.amount_to_precision(sym, cur_qty))
+                p = self._round_price(sym, sl_price)
+                oid = await self._exch_service.place_stop_loss_order(sym, q, p)
+                if oid:
+                    self._current_sl[sym] = sl_price
+                    logger.info("[RECOVERY] %s ????: fixed -2%% stop at %.8f", sym, sl_price)
+            except Exception as exc:
+                logger.warning("[RECOVERY] %s ??????: %s", sym, exc)
+            # TODO: future ? stage-aware rebuild (check pnl to decide breakeven/trailing sl)
+
+        # ??????
+        for sym in list(position_map.keys()):
+            peak = self._peak_prices.get(sym, 0)
+            if peak <= 0:
+                continue
+            mark = float(position_map[sym].get("mark_price", 0) or 0)
+            trail_sl = peak * (1.0 - self._cfg.trailing_callback_pct)
+            if trail_sl > 0 and mark < trail_sl:
+                self._exit_pending[sym] = 1
+                logger.info("[RECOVERY] %s ???trail, pending exit (mark=%.6f trail=%.6f)",
+                            sym, mark, trail_sl)
+
+        if self._peak_prices_dirty:
+            self._save_peak_state()
+            self._last_peak_flush = time.time()
+            self._peak_prices_dirty = False
+
+    # ?? ?????? ?????????????????????????????
+
+    def _update_peak_price(self, symbol: str, mark: float) -> tuple[bool, float]:
+        old = self._peak_prices.get(symbol, 0)
+        if mark > old:
+            inc = 0.0 if old <= 0 else (mark - old) / old
+            self._peak_prices[symbol] = mark
+            self._peak_prices_dirty = True
+            return True, inc
+        return False, 0.0
+
+    def _compute_trailing_sl(self, symbol: str) -> float | None:
+        peak = self._peak_prices.get(symbol, 0)
+        if peak <= 0:
+            return None
+        return peak * (1.0 - self._cfg.trailing_callback_pct)
+
+    # ?? ????? ????????????????????????????????
+
     async def _check(self):
+        if not self._recovery_complete:
+            return
         if self._checking:
             return
         self._checking = True
@@ -72,53 +276,77 @@ class PositionMonitor:
             if entry <= 0:
                 continue
 
-            # price milestone state machine
             current_profit = (mark - entry) / entry
+
+            # ?? 1. ????????? ??
             stage = self._sl_stage.get(symbol, 0)
-            new_sl = None
-
-            # [RUNNER REMOVED] lottery vault disabled, batch TP 50/30/20 only
-
-
-
-
-
-
-
-
-
-
-            if current_profit >= 0.15 and stage < 3:
-                new_sl = entry * 1.10
-                self._sl_stage[symbol] = 3
-                logger.info("[TP2-LOCK] %s profit+%.1f%% -> SL raised to +10%%",
-                            symbol, current_profit * 100)
-
-            elif current_profit >= 0.10 and stage < 2:
-                new_sl = entry * 1.04
-                self._sl_stage[symbol] = 2
-                logger.info("[TP1-LOCK] %s profit+%.1f%% -> SL raised to +4%%",
-                            symbol, current_profit * 100)
-
-            elif current_profit >= 0.06 and stage < 1:
+            if current_profit >= 0.06 and stage < 1:
                 new_sl = entry * 1.002
+                await self._update_sl(symbol, abs(cur_qty), new_sl, current_profit)
                 self._sl_stage[symbol] = 1
                 logger.info("[BREAK-EVEN] %s profit+%.1f%% -> SL at breakeven+0.2%%",
                             symbol, current_profit * 100)
 
-            if new_sl and new_sl > 0:
-                await self._update_sl(symbol, abs(cur_qty), new_sl, current_profit)
+            # ?? 2. Trailing ???????? ??
+            if current_profit >= self._cfg.trailing_trigger_pct:
+                changed, inc = self._update_peak_price(symbol, mark)
 
-        # ── 仓位健康检查 ─────────────────────────────
-        from datetime import datetime
-        # 仓位利用率日志（仅在变化时打印）
+                trail_sl = self._compute_trailing_sl(symbol)
+                if trail_sl and trail_sl > 0:
+                    breakeven_sl = entry * 1.002 if self._sl_stage.get(symbol, 0) >= 1 else 0
+                    current = self._current_sl.get(symbol, 0)
+                    effective_sl = max(current, breakeven_sl, trail_sl)
+
+                    should_update = False
+                    if current <= 0:
+                        should_update = True
+                    elif effective_sl > current * (1.0 + self._cfg.trailing_update_threshold) + EPS:
+                        should_update = True
+
+                    if should_update:
+                        await self._update_sl(symbol, abs(cur_qty), effective_sl, current_profit)
+                        self._current_sl[symbol] = effective_sl
+                    else:
+                        logger.info(
+                            "[TRAIL SKIP] %s NewSL=%.8f CurrentSL=%.8f Diff=%.2f%% < Threshold=%.1f%%",
+                            symbol, effective_sl, current,
+                            (effective_sl / current - 1) * 100 if current > 0 else 0,
+                            self._cfg.trailing_update_threshold * 100,
+                        )
+
+                if changed:
+                    self._try_flush_peak_state(inc)
+
+            # ?? 3. ????? ??
+            trail_sl = self._compute_trailing_sl(symbol)
+            if trail_sl and trail_sl > 0 and mark < trail_sl:
+                cnt = self._exit_pending.get(symbol, 0) + 1
+                self._exit_pending[symbol] = cnt
+                if cnt >= 2:
+                    try:
+                        self._exch.close_position_full(symbol)
+                        ts.close_trade(trade["id"], realized_pnl=None, close_price=None,
+                                       close_reason=CloseReason.SYNC)
+                        dedup_service.set_status(symbol, "CLOSED")
+                        logger.info("[RECOVERY EXIT] %s Peak=%.8f TrailSL=%.8f Mark=%.8f Drawdown=%.1f%%",
+                                    symbol, self._peak_prices.get(symbol, 0),
+                                    trail_sl, mark,
+                                    (1 - mark / self._peak_prices.get(symbol, 1)) * 100)
+                        el.write("Trailing Exit", symbol,
+                                 "Peak=%.4f TrailSL=%.4f Drawdown=%.1f%%" % (
+                                     self._peak_prices.get(symbol, 0), trail_sl,
+                                     (1 - mark / self._peak_prices.get(symbol, 1)) * 100))
+                    except Exception as e:
+                        logger.warning("[EXIT] %s ????: %s", symbol, e)
+            else:
+                self._exit_pending.pop(symbol, None)
+
+        # ?? ?????????????? ?????????????
         cur = len(trades)
         if cur != self._last_health_count:
-            logger.info("[HEALTH] 当前持仓: %d/%d (变化 %s%d)",
-                        cur, self._cfg.max_open_positions,
-                        "+" if cur > self._last_health_count else "",
-                        cur - self._last_health_count if self._last_health_count >= 0 else 0)
+            logger.info("[HEALTH] ????: %d/%d", cur, self._cfg.max_open_positions)
             self._last_health_count = cur
+
         now_t = time.time()
         pos_by_sym = {p["symbol"]: p for p in positions}
 
@@ -142,6 +370,10 @@ class PositionMonitor:
                 continue
             pnl_pct = p["unrealized_pnl"] / notional
 
+            # ???????
+            if pnl_pct >= 0:
+                continue
+
             reason = None
             if hold_h >= self._cfg.health_timeout_loss_hours and pnl_pct <= self._cfg.health_timeout_loss_pct:
                 reason = CloseReason.TIMEOUT_LOSS
@@ -154,11 +386,11 @@ class PositionMonitor:
                 self._exch.close_position_full(sym)
                 ts.close_trade(t["id"], realized_pnl=None, close_price=None, close_reason=reason)
                 dedup_service.set_status(sym, "CLOSED")
-                logger.info("[HEALTH] %s: %s 已平仓 (%.1fh, %.2f%%)",
+                logger.info("[HEALTH] %s: %s ??? (%.1fh, %.2f%%)",
                             reason, sym, hold_h, pnl_pct * 100)
-                el.write("健康检查", sym, "%s %.1fh %.2f%%%%" % (reason, hold_h, pnl_pct * 100))
+                el.write("????", sym, "%s %.1fh %.2f%%%%" % (reason, hold_h, pnl_pct * 100))
             except Exception as e:
-                logger.warning("[HEALTH] %s 平仓失败，下一轮重试: %s", sym, e)
+                logger.warning("[HEALTH] %s ??????????: %s", sym, e)
 
         if self._pos_service:
             try:
@@ -166,14 +398,22 @@ class PositionMonitor:
             except Exception as exc:
                 logger.warning("sync_positions failed: " + str(exc))
 
+    # ?? ???? ?????????????????????????????????
+
     async def _update_sl(self, symbol, qty, new_sl, pnl_pct):
         try:
+            current = self._current_sl.get(symbol, 0)
+            if new_sl <= current + EPS:
+                return
+
             await self._exch_service.cancel_all_stop_loss(symbol)
             q = float(await self._exch_service.amount_to_precision(symbol, qty))
             p = self._round_price(symbol, new_sl)
             oid = await self._exch_service.place_stop_loss_order(symbol, q, p)
             if oid:
-                logger.info(f"Trail SL: {symbol} price={new_sl} pnl+{round(pnl_pct*100,1)}pct order={oid}")
+                self._current_sl[symbol] = new_sl
+                logger.info("[TRAIL UPDATE] %s Peak=%.8f NewSL=%.8f Profit=%.1f%%",
+                            symbol, self._peak_prices.get(symbol, 0), new_sl, pnl_pct * 100)
         except Exception as exc:
             logger.error("Update SL failed " + symbol + ": " + str(exc))
 

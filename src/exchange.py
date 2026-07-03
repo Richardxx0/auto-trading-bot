@@ -411,6 +411,19 @@ class ExchangeClient:
             logger.warning("获取 %s 资金费率失败: %s", symbol, exc)
             return 0.0
 
+
+    def fetch_income_history(self, limit: int = 500) -> list[dict]:
+        """获取收入历史(REALIZED_PNL)，用于计算每日盈亏和胜率。"""
+        try:
+            raw = self._exch.fapiPrivateGetIncome({
+                "incomeType": "REALIZED_PNL",
+                "limit": limit,
+            })
+            return list(raw) if isinstance(raw, list) else []
+        except Exception as exc:
+            logger.warning("获取收入历史失败: %s", exc)
+            return []
+
     # ── 内部方法 ─────────────────────────────────────────────
 
     def _挂止盈止损(
@@ -513,6 +526,9 @@ class ExchangeClient:
             logger.warning("Binance 合约模拟模式已启用 —— 订单为模拟执行")
         exch.session = requests.Session()
         exch.session.trust_env = True
+        # 代理配置
+        if self._cfg.https_proxy:
+            exch.session.proxies = {"https": self._cfg.https_proxy}
         exch.enableRateLimit = True
         return exch
 
