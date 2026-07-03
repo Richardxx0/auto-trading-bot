@@ -54,3 +54,6 @@ start_tunnel.*
 
 # Peak state (auto-generated)
 data/*.json
+
+# Temp patch files
+_p*_patch.py
