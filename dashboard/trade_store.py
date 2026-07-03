@@ -3,8 +3,11 @@
 import json
 import os
 import threading
+import logging
 from datetime import datetime
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 # 交易记录文件路径（位于项目根目录）
 TRADE_FILE = os.path.join(
@@ -36,15 +39,18 @@ def load_all() -> list[dict]:
             with open(TRADE_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data if isinstance(data, list) else []
-        except (json.JSONDecodeError, IOError):
+        except (json.JSONDecodeError, IOError, UnicodeDecodeError) as exc:
+            logger.warning("trades.json 读取失败: %s", exc)
             return []
 
 
 def save_all(trades: list[dict]) -> None:
-    """覆写全部交易记录到磁盘。"""
+    """覆写全部交易记录到磁盘（原子写入）。"""
     with _lock:
-        with open(TRADE_FILE, "w", encoding="utf-8") as f:
+        tmp = TRADE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(trades, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, TRADE_FILE)
 
 
 def add_trade(trade_data: dict) -> dict:

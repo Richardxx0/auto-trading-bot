@@ -2,13 +2,18 @@
 import json
 import os
 import time
+import logging
 from threading import Lock
+
+logger = logging.getLogger(__name__)
+
 HISTORY_FILE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "asset_history.json",
 )
 _lock = Lock()
 MAX_RECORDS = 18000
+
 
 def load_history():
     if not os.path.exists(HISTORY_FILE):
@@ -18,13 +23,18 @@ def load_history():
             with open(HISTORY_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data if isinstance(data, list) else []
-        except (json.JSONDecodeError, IOError):
+        except (json.JSONDecodeError, IOError, UnicodeDecodeError) as exc:
+            logger.warning("asset_history.json 读取失败: %s", exc)
             return []
+
 
 def save_history(records):
     with _lock:
-        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        tmp = HISTORY_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(records, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, HISTORY_FILE)
+
 
 def record_snapshot(total_balance, available_balance, total_upnl):
     records = load_history()
@@ -40,6 +50,7 @@ def record_snapshot(total_balance, available_balance, total_upnl):
     if len(records) > MAX_RECORDS:
         records = records[-MAX_RECORDS:]
     save_history(records)
+
 
 def get_recent(limit=720):
     records = load_history()
