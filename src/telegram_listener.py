@@ -1,4 +1,4 @@
-﻿"""
+"""
 Telegram 频道消息监听器（基于 Telethon），支持自动重连。
 """
 import asyncio

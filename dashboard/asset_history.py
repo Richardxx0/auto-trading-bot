@@ -1,4 +1,4 @@
-﻿"""Asset history module - periodic balance snapshots for the trend chart."""
+"""Asset history module - periodic balance snapshots for the trend chart."""
 import json
 import os
 import time

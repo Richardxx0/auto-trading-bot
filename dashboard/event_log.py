@@ -1,4 +1,4 @@
-﻿"""共享事件日志 —— 跨进程读写 events.json，供仪表盘展示。"""
+"""共享事件日志 —— 跨进程读写 events.json，供仪表盘展示。"""
 
 import json
 import os

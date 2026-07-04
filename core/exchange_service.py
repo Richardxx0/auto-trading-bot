@@ -1,4 +1,4 @@
-﻿"""ExchangeService —— 异步包装同步 CCXT，支持超时 + 重试 + 串行锁。
+"""ExchangeService —— 异步包装同步 CCXT，支持超时 + 重试 + 串行锁。
 
 用法：
     service = ExchangeService(exchange_client)

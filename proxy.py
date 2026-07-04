@@ -1,4 +1,4 @@
-﻿# HTTP CONNECT proxy for Binance API
+# HTTP CONNECT proxy for Binance API
 import socket, select, os, signal
 PORT = int(os.getenv("PROXY_PORT", "18080"))
 HOST = os.getenv("PROXY_HOST", "0.0.0.0")
