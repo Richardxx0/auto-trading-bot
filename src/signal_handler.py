@@ -1403,6 +1403,8 @@ class SignalHandler:
 
     async def _try_replace(self, symbol: str, new_score: int, sig_type: str, alert_count: int) -> bool:
         if new_score <= 0:
+            new_score = alert_count * 2
+        if new_score <= 0:
             self._replacement.record_skip_replace("no_score")
             return False
         positions = self._pos_service.get_open_positions()
