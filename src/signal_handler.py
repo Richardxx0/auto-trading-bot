@@ -1536,8 +1536,6 @@ class SignalHandler:
             risk_tp = risk_result["tp"]
             sl_price = max(analysis["sl_price"], risk_sl)
             tp_levels = []
-            for lv in analysis["tp_levels"]:
-                tp_levels.append({"price": lv["price"], "qty_pct": lv["qty_pct"], "label": lv["label"]})
             logger.info("  é£æ§æ¶æSL/TP: SL=%.8f  TP=%s",
                         sl_price,
                         ", ".join(f"{lv[chr(108)+chr(97)+chr(98)+chr(101)+chr(108)]}={lv[chr(112)+chr(114)+chr(105)+chr(99)+chr(101)]}"
@@ -1548,7 +1546,7 @@ class SignalHandler:
 
             # 无分析数据时，退回到固定 TP
 
-            tp_levels = [{"price": risk_result["tp"], "qty_pct": 1.0, "label": "TP"}]
+            tp_levels = []
 
             tp_price = risk_result["tp"]
 
@@ -1709,8 +1707,6 @@ class SignalHandler:
             risk_tp = risk_result["tp"]
             sl_price = max(analysis["sl_price"], risk_sl)
             tp_levels = []
-            for lv in analysis["tp_levels"]:
-                tp_levels.append({"price": lv["price"], "qty_pct": lv["qty_pct"], "label": lv["label"]})
             logger.info("  é£æ§æ¶æSL/TP: SL=%.8f  TP=%s",
                         sl_price,
                         ", ".join(f"{lv[chr(108)+chr(97)+chr(98)+chr(101)+chr(108)]}={lv[chr(112)+chr(114)+chr(105)+chr(99)+chr(101)]}"
@@ -1721,7 +1717,7 @@ class SignalHandler:
 
             # 无分析数据时，退回到单个固定 TP
 
-            tp_levels = [{"price": risk_result["tp"], "qty_pct": 1.0, "label": "TP"}]
+            tp_levels = []
 
             logger.info("  使用固定SL/TP（分析数据不可用）: SL=%.8f TP=%.8f",
 
