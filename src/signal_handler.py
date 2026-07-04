@@ -1405,7 +1405,11 @@ class SignalHandler:
     async def _try_replace(self, symbol: str, new_score: int, sig_type: str, alert_count: int) -> bool:
         raw_score = alert_count
         if new_score <= 0:
-            new_score = min(math.log(raw_score + 1) * 3, 10)
+            if raw_score <= 5:
+                new_score = raw_score * 1.2
+            else:
+                new_score = 6 + math.log1p(raw_score - 5) * 2.2
+            new_score = min(new_score, 10)
         if new_score <= 0:
             self._replacement.record_skip_replace("no_score")
             return False
@@ -1434,36 +1438,55 @@ class SignalHandler:
                 pass
 
         # Normalized victim score (0-10): PnL anchored at 0%=5, +/-10%=edges
-        victim_score = max(0, min(10, 5 + victim_pnl * 0.5 - victim_hold * 0.05))
+        pnl_score = 5 * math.tanh(victim_pnl * 2.5)
+        time_score = min(victim_hold * 0.08, 3)
+        victim_score = 5 + pnl_score - time_score
+        victim_score = max(0, min(10, victim_score))
 
         logger.info("[VICTIM] symbol=%s pnl=%.1f%% hold=%.1fh priority=%d score=%.2f",
                     victim_sym, victim_pnl, victim_hold, priority, victim_score)
 
         edge = new_score - victim_score
+        edge -= min(victim_hold / 48, 2)
+        effective_edge = edge - self._edge_shift
         th = self._cfg.replace_threshold
 
-        # Decision tiers
-        if edge <= 1.5:
-            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=SKIP reason=NO_EDGE",
-                        symbol, new_score, victim_sym, victim_score, edge, th)
+        # Determine action level
+        action = "SKIP"
+        if effective_edge > 2.8:
+            action = "REPLACE"
+        elif effective_edge > 1.2:
+            action = "WATCH" if effective_edge <= 2.0 else "SOFT"
+
+        # Hysteresis decay (only on meaningful decisions)
+        if action in ("REPLACE", "WATCH", "SOFT"):
+            self._edge_shift *= 0.9
+
+        # Log decision
+        if action == "SKIP":
+            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f effective=%.2f action=SKIP reason=NO_EDGE",
+                        symbol, new_score, victim_sym, victim_score, edge, effective_edge)
             self._replacement.record_skip_replace("low_edge")
             return False
 
-        if victim_pnl > 5.0:
-            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=SKIP reason=WINNER_PROTECT",
-                        symbol, new_score, victim_sym, victim_score, edge, th)
-            self._replacement.record_skip_replace("winner_protect")
-            return False
-
-        if edge <= 3.0:
-            action = "WATCH" if edge <= 2.5 else "SOFT"
-            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=%s reason=OBSERVATION_ZONE",
-                        symbol, new_score, victim_sym, victim_score, edge, th, action)
+        if action in ("WATCH", "SOFT"):
+            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f effective=%.2f action=%s reason=OBSERVATION_ZONE",
+                        symbol, new_score, victim_sym, victim_score, edge, effective_edge, action)
             self._replacement.record_skip_replace("observation_zone")
             return False
 
-        logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=REPLACE reason=MARGINAL_GAIN",
-                    symbol, new_score, victim_sym, victim_score, edge, th)
+        # action = REPLACE: winner protection check
+        pnl_dec = victim_pnl / 100
+        if pnl_dec > 0.05:
+            protection = pnl_dec * 0.7 - victim_hold * 0.02
+            if protection > 0.6:
+                logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f effective=%.2f action=SKIP reason=WINNER_PROTECT",
+                            symbol, new_score, victim_sym, victim_score, edge, effective_edge)
+                self._replacement.record_skip_replace("winner_protect")
+                return False
+
+        logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f effective=%.2f action=REPLACE reason=MARGINAL_GAIN",
+                    symbol, new_score, victim_sym, victim_score, edge, effective_edge)
 
         if not self._replacement.check_cooldown():
             logger.info("[SkipReplace] %s -> %s: cooldown", symbol, victim_sym)
