@@ -42,6 +42,7 @@ import logging
 import os
 
 import time
+import math
 
 
 
@@ -1402,11 +1403,13 @@ class SignalHandler:
 
 
     async def _try_replace(self, symbol: str, new_score: int, sig_type: str, alert_count: int) -> bool:
+        raw_score = alert_count
         if new_score <= 0:
-            new_score = alert_count * 2
+            new_score = min(math.log(raw_score + 1) * 3, 10)
         if new_score <= 0:
             self._replacement.record_skip_replace("no_score")
             return False
+        logger.info("[SIGNAL] symbol=%s raw=%d score=%.2f", symbol, raw_score, new_score)
         positions = self._pos_service.get_open_positions()
         trades = [t for t in ts.load_all() if t.get("status") == "OPEN"]
         victim, priority, reason = self._replacement.find_victim(positions, trades)
@@ -1415,23 +1418,8 @@ class SignalHandler:
             return False
         victim_sym = victim.get("symbol", "")
         victim_trade = {t["symbol"]: t for t in trades}.get(victim_sym, {})
-        victim_score = victim_trade.get("entry_score", 0)
-        should_replace, edge = self._replacement.should_replace(new_score, victim_score)
-        if not should_replace:
-            logger.info("[SkipReplace] new=%s score=%d victim=%s entry_score=%d edge=%d threshold=%d",
-                        symbol, new_score, victim_sym, victim_score, edge, self._cfg.replace_threshold)
-            self._replacement.record_skip_replace("low_edge")
-            return False
-        if not self._replacement.check_cooldown():
-            logger.info("[SkipReplace] %s -> %s: cooldown", symbol, victim_sym)
-            self._replacement.record_skip_replace("cooldown")
-            return False
-        can_replace, today_cnt = self._replacement.check_daily_limit()
-        if not can_replace:
-            logger.info("[SkipReplace] %s -> %s: daily limit %d", symbol, victim_sym, today_cnt)
-            self._replacement.record_skip_replace("daily_limit")
-            return False
 
+        # Compute position metrics for normalized scoring
         victim_pnl = 0
         victim_hold = 0
         v_qty = abs(float(victim.get("position_amt", 0) or 0))
@@ -1441,11 +1429,51 @@ class SignalHandler:
         ot = victim_trade.get("open_time", "")
         if ot:
             try:
-                from datetime import datetime
-                import time
                 victim_hold = (time.time() - datetime.strptime(ot, "%Y-%m-%d %H:%M:%S").timestamp()) / 3600
             except:
                 pass
+
+        # Normalized victim score (0-10): PnL anchored at 0%=5, +/-10%=edges
+        victim_score = max(0, min(10, 5 + victim_pnl * 0.5 - victim_hold * 0.05))
+
+        logger.info("[VICTIM] symbol=%s pnl=%.1f%% hold=%.1fh priority=%d score=%.2f",
+                    victim_sym, victim_pnl, victim_hold, priority, victim_score)
+
+        edge = new_score - victim_score
+        th = self._cfg.replace_threshold
+
+        # Decision tiers
+        if edge <= 1.5:
+            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=SKIP reason=NO_EDGE",
+                        symbol, new_score, victim_sym, victim_score, edge, th)
+            self._replacement.record_skip_replace("low_edge")
+            return False
+
+        if victim_pnl > 5.0:
+            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=SKIP reason=WINNER_PROTECT",
+                        symbol, new_score, victim_sym, victim_score, edge, th)
+            self._replacement.record_skip_replace("winner_protect")
+            return False
+
+        if edge <= 3.0:
+            action = "WATCH" if edge <= 2.5 else "SOFT"
+            logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=%s reason=OBSERVATION_ZONE",
+                        symbol, new_score, victim_sym, victim_score, edge, th, action)
+            self._replacement.record_skip_replace("observation_zone")
+            return False
+
+        logger.info("[REPLACE] new=%s(%.2f) victim=%s(%.2f) edge=%.2f th=%.1f action=REPLACE reason=MARGINAL_GAIN",
+                    symbol, new_score, victim_sym, victim_score, edge, th)
+
+        if not self._replacement.check_cooldown():
+            logger.info("[SkipReplace] %s -> %s: cooldown", symbol, victim_sym)
+            self._replacement.record_skip_replace("cooldown")
+            return False
+        can_replace, today_cnt = self._replacement.check_daily_limit()
+        if not can_replace:
+            logger.info("[SkipReplace] %s -> %s: daily limit %d", symbol, victim_sym, today_cnt)
+            self._replacement.record_skip_replace("daily_limit")
+            return False
 
         self._replacement.record_would_replace(symbol, new_score, victim_sym, victim_score, edge, priority, reason)
 

@@ -70,7 +70,7 @@ class Config:
     # ?????? ????????????????????????????????????
     # ?????????????????????????????? trailing??.10 = 10%
     trailing_trigger_pct: float = 0.10
-    replace_threshold: int = 10
+    replace_threshold: float = 1.5
     replace_cooldown_minutes: int = 30
     max_replacements_per_day: int = 5
     min_position_age_minutes: int = 30
@@ -209,7 +209,7 @@ def load_config(env_file: Optional[str] = None) -> Config:
         position_monitor_interval=int(os.environ.get("POSITION_MONITOR_INTERVAL", "5")),
         peak_state_file=os.environ.get("PEAK_STATE_FILE", "data/peak_prices.json"),
         enable_position_replacement=_env_bool("ENABLE_POSITION_REPLACEMENT", False),
-        replace_threshold=int(os.environ.get("REPLACE_THRESHOLD", "10")),
+        replace_threshold=float(os.environ.get("REPLACE_THRESHOLD", "1.5")),
         replace_cooldown_minutes=int(os.environ.get("REPLACE_COOLDOWN_MINUTES", "30")),
         max_replacements_per_day=int(os.environ.get("MAX_REPLACEMENTS_PER_DAY", "5")),
         min_position_age_minutes=int(os.environ.get("MIN_POSITION_AGE_MINUTES", "30")),

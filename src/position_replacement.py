@@ -99,7 +99,7 @@ class PositionReplacementManager:
         best = candidates[0]
         return best[6], best[0], best[1]  # (pos_dict, priority, reason)
 
-    def should_replace(self, new_score: int, victim_entry_score: int) -> tuple:
+    def should_replace(self, new_score: float, victim_entry_score: float) -> tuple:
         """?????????
         
         Returns:
