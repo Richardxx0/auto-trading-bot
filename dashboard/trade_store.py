@@ -5,7 +5,7 @@ import os
 import threading
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Optional,  Any
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def add_trade(trade_data: dict) -> dict:
     return record
 
 
-def update_trade(trade_id: int, **updates) -> dict | None:
+def update_trade(trade_id: int, **updates) -> Optional[dict]:
     """更新指定交易记录的字段。"""
     trades = load_all()
     for t in trades:
@@ -88,10 +88,10 @@ def update_trade(trade_id: int, **updates) -> dict | None:
 
 def close_trade(
     trade_id: int,
-    realized_pnl: float | None = None,
-    close_price: float | None = None,
+    realized_pnl: Optional[float] = None,
+    close_price: Optional[float] = None,
     close_reason: str = "SYNC",
-) -> dict | None:
+) -> Optional[dict]:
     """标记交易为已平仓。"""
     updates: dict[str, Any] = {
         "status": "CLOSED",

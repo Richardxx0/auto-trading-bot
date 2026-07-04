@@ -1,7 +1,7 @@
 """Position Service — 统一持仓查询入口，标准化 Binance PositionRisk 返回格式。"""
 
 import logging
-from typing import Any
+from typing import Optional,  Any
 from dashboard import trade_store as ts
 from dashboard.trade_store import normalize_symbol
 from src.trade_constants import CloseReason
@@ -65,7 +65,7 @@ class PositionService:
             logger.warning("获取持仓失败: %s", exc)
             return []
 
-    def get_position(self, symbol: str) -> dict[str, Any] | None:
+    def get_position(self, symbol: str) -> Optional[dict[str, Any]]:
         """查询指定合约的持仓，不存在返回 None。"""
         for pos in self.get_open_positions():
             if pos["symbol"] == symbol:

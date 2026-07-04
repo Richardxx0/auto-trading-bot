@@ -1,3 +1,4 @@
+from typing import Optional
 """
 Position Monitor ? trailing stop state machine with peak tracking.
 
@@ -245,7 +246,7 @@ class PositionMonitor:
             return True, inc
         return False, 0.0
 
-    def _compute_trailing_sl(self, symbol: str) -> float | None:
+    def _compute_trailing_sl(self, symbol: str) -> Optional[float]:
         peak = self._peak_prices.get(symbol, 0)
         if peak <= 0:
             return None

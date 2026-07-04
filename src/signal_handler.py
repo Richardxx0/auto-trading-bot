@@ -1,3 +1,4 @@
+from typing import Optional
 """
 
 信号处理器 —— 编排完整交易流水线。
@@ -116,7 +117,7 @@ class SignalHandler:
 
         self._banned_until = 0.0
 
-        self._trade_result: str | None = None
+        self._trade_result: Optional[str] = None
 
         self._ready = True
 
@@ -1233,7 +1234,7 @@ class SignalHandler:
 
         min_confirm: int = 1,
 
-    ) -> dict | None:
+    ) -> Optional[dict]:
 
         """市场状态稳定确认。
 
@@ -1478,13 +1479,13 @@ class SignalHandler:
 
         symbol: str,
 
-        msg_price: float | None,
+        msg_price: Optional[float],
 
         balance: float,
 
         risk_multiplier: float = 1.0,
 
-        analysis: dict | None = None,
+        analysis: Optional[dict] = None,
 
     ) -> None:
 
@@ -1665,13 +1666,13 @@ class SignalHandler:
 
         limit_price: float,
 
-        msg_price: float | None,
+        msg_price: Optional[float],
 
         balance: float,
 
         risk_multiplier: float = 1.0,
 
-        analysis: dict | None = None,
+        analysis: Optional[dict] = None,
 
     ) -> None:
 

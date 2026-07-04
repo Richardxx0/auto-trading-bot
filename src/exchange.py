@@ -4,7 +4,7 @@ Binance 合约交易所客户端（基于 ccxt）。
 功能：查询余额、合约检查、持仓查询、K线数据、市价/限价开多、止盈止损。
 """
 import logging
-from typing import Any
+from typing import Optional,  Any
 
 import requests
 import ccxt
@@ -36,7 +36,7 @@ class ExchangeClient:
         except Exception:
             return False
 
-    def get_current_price(self, symbol: str) -> float | None:
+    def get_current_price(self, symbol: str) -> Optional[float]:
         """获取合约最新标记价格。"""
         try:
             self._确保市场已加载()
@@ -121,7 +121,7 @@ class ExchangeClient:
             logger.warning("设置 %s 杠杆失败: %s", symbol, exc)
             return False
 
-    def query_position(self, symbol: str) -> dict | None:
+    def query_position(self, symbol: str) -> Optional[dict]:
         """查询 *symbol* 的当前持仓。有持仓返回字典，无持仓返回 None。"""
         try:
             positions = self._exch.fetch_positions([symbol])
@@ -150,7 +150,7 @@ class ExchangeClient:
         except Exception:
             return 0
 
-    def place_stop_loss_order(self, symbol: str, qty: float, sl_price: float) -> str | None:
+    def place_stop_loss_order(self, symbol: str, qty: float, sl_price: float) -> Optional[str]:
         try:
             qty_r = float(self._exch.amount_to_precision(symbol, qty))
             sl_r = float(self._exch.price_to_precision(symbol, sl_price))
@@ -184,7 +184,7 @@ class ExchangeClient:
             return False
 
 
-    def fetch_open_interest(self, symbol: str) -> float | None:
+    def fetch_open_interest(self, symbol: str) -> Optional[float]:
         try:
             oi = self._exch.fetch_open_interest(symbol)
             return float(oi.get("openInterestAmount", 0) or 0) if oi else None

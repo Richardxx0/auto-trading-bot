@@ -1,3 +1,4 @@
+from typing import Optional
 ﻿"""网页信号监听器 —— 轮询 yss-signal.com API，检测新币种信号。
 
 用法：
@@ -32,7 +33,7 @@ class WebSignalListener:
         self._email = email
         self._password = password
         self._on_signal = on_signal_callback
-        self._token: str | None = None
+        self._token: Optional[str] = None
         # { symbol: last_alert_count } —— 跟踪每只币最后处理的报警次数
         self._alert_tracker: dict[str, int] = {}
         self._running = False

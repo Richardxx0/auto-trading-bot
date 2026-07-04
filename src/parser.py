@@ -20,7 +20,7 @@
 """
 import re
 import logging
-from typing import Any
+from typing import Optional,  Any
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +32,12 @@ class SignalParser:
       {
         "raw_message": str,         # 原始 Telegram 文本
         "symbol":       str,         # 币种，如 "CLO"
-        "price":        float|None,  # 价格，如 0.1499 ｜ 缺失时为 None
+        "price":        Optional[float],  # 价格，如 0.1499 ｜ 缺失时为 None
         "signal_type":  str,         # 信号类型，始终为 "LONG"
         # 预留字段（未来可扩展）：
         # "leverage":   int|None,
-        # "tp":         float|None,
-        # "sl":         float|None,
+        # "tp":         Optional[float],
+        # "sl":         Optional[float],
       }
     """
 
@@ -91,7 +91,7 @@ class SignalParser:
 
     # ── 公开方法 ─────────────────────────────────────────────
 
-    def parse(self, text: str) -> dict[str, Any] | None:
+    def parse(self, text: str) -> Optional[dict[str, Any]]:
         """解析 *text* 并返回信号字典。
 
         返回值：
@@ -146,7 +146,7 @@ class SignalParser:
     # ── 阶段 A 提取器 ────────────────────────────────────────
 
     @staticmethod
-    def _提取结构化币种(text: str) -> str | None:
+    def _提取结构化币种(text: str) -> Optional[str]:
         """在消息中查找如 ``品种：CLO`` 的字段并返回值。"""
         m = SignalParser._SYMBOL_RE.search(text)
         if m:
@@ -154,7 +154,7 @@ class SignalParser:
         return None
 
     @staticmethod
-    def _提取结构化价格(text: str) -> float | None:
+    def _提取结构化价格(text: str) -> Optional[float]:
         """在消息中查找如 ``当前价格：0.1499`` 的字段并返回值。"""
         m = SignalParser._PRICE_RE.search(text)
         if m:
@@ -167,7 +167,7 @@ class SignalParser:
     # ── 阶段 B 提取器 ────────────────────────────────────────
 
     @staticmethod
-    def _提取行内币种(text: str) -> str | None:
+    def _提取行内币种(text: str) -> Optional[str]:
         """在行内关键词中提取币种，如 ``首次买入信号——CLO``。"""
         m = SignalParser._INLINE_SYMBOL_RE.search(text)
         if m:
@@ -178,7 +178,7 @@ class SignalParser:
         return None
 
     @staticmethod
-    def _提取行内价格(text: str) -> float | None:
+    def _提取行内价格(text: str) -> Optional[float]:
         """在行内关键词附近提取价格。"""
         m = SignalParser._INLINE_PRICE_RE.search(text)
         if m:

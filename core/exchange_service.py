@@ -7,7 +7,7 @@
 """
 import asyncio
 import logging
-from typing import Any
+from typing import Optional,  Any
 
 # ExchangeClient passed via constructor
 
@@ -80,7 +80,7 @@ class ExchangeService:
         except Exception:
             return False
 
-    async def get_current_price(self, symbol: str) -> float | None:
+    async def get_current_price(self, symbol: str) -> Optional[float]:
         try:
             return await self.run(
                 self._exch.get_current_price, symbol,
@@ -98,7 +98,7 @@ class ExchangeService:
         except Exception:
             return 0.0
 
-    async def query_position(self, symbol: str) -> dict | None:
+    async def query_position(self, symbol: str) -> Optional[dict]:
         try:
             return await self.run(
                 self._exch.query_position, symbol,
@@ -130,7 +130,7 @@ class ExchangeService:
         except Exception:
             return []
 
-    async def fetch_open_interest(self, symbol: str) -> float | None:
+    async def fetch_open_interest(self, symbol: str) -> Optional[float]:
         try:
             return await self.run(
                 self._exch.fetch_open_interest, symbol,
@@ -250,7 +250,7 @@ class ExchangeService:
 
     async def place_stop_loss_order(
         self, symbol: str, qty: float, sl_price: float,
-    ) -> str | None:
+    ) -> Optional[str]:
         try:
             return await self.run(
                 self._exch.place_stop_loss_order, symbol, qty, sl_price,

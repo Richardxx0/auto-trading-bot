@@ -3,7 +3,7 @@ Telegram 频道消息监听器（基于 Telethon），支持自动重连。
 """
 import asyncio
 import logging
-from typing import Callable, Awaitable
+from typing import Optional,  Callable, Awaitable
 
 from telethon import TelegramClient, events
 from telethon.errors import (
@@ -35,7 +35,7 @@ class TelegramListener:
     def __init__(self, config: Config, on_message: MessageCallback):
         self._cfg = config
         self._on_message = on_message
-        self._client: TelegramClient | None = None
+        self._client: Optional[TelegramClient] = None
         self._running = False
 
     async def start(self) -> None:

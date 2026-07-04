@@ -1,3 +1,4 @@
+from typing import Optional
 ﻿"""
 交易监控面板后端 —— Flask + SocketIO。
 运行方式：
@@ -32,8 +33,8 @@ app.config["SECRET_KEY"] = "trade-dashboard-secret"
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 # 全局交易所客户端
-_exchange: ExchangeClient | None = None
-_position_service: PositionService | None = None
+_exchange: Optional[ExchangeClient] = None
+_position_service: Optional[PositionService] = None
 _cfg = None
 
 # ── 日志系统 ──
@@ -78,7 +79,7 @@ def _init_exchange():
     return True
 
 
-def _fetch_dashboard_data() -> dict | None:
+def _fetch_dashboard_data() -> Optional[dict]:
     """组装完整仪表盘数据 — 以交易所实时持仓为主，trade_store 补充历史。"""
     if _exchange is None:
         return None
