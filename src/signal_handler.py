@@ -86,14 +86,18 @@ class SignalHandler:
 
         self._exchange = exchange_service._exch
 
-        self._risk = RiskManager(config)
+        self._ready = False
 
-        self._analyzer = TechnicalAnalyzer(self._exchange_service)
+        try:
+            self._risk = RiskManager(config)
+            self._analyzer = TechnicalAnalyzer(self._exchange_service)
+            self._pos_service = PositionService(self._exchange)
+            self._replacement = PositionReplacementManager(config)
+        except Exception as e:
+            raise RuntimeError(f"SignalHandler init failed: {e}") from e
 
         self._active_signals: set[tuple[str, str, int]] = set()
 
-        self._pos_service = PositionService(self._exchange)
-        self._replacement = PositionReplacementManager(config)
         self._symbol_locks: dict[str, asyncio.Lock] = {}
 
         self._dedup: dict[str, dict] = {}
@@ -114,6 +118,13 @@ class SignalHandler:
 
         self._trade_result: str | None = None
 
+        self._ready = True
+
+
+    def _require_ready(self) -> None:
+        """Guard: 确保对象初始化完整后才进入运行路径。"""
+        if not self._ready:
+            raise RuntimeError("SignalHandler not ready")
 
 
     def _加载去重记录(self) -> None:
@@ -138,7 +149,7 @@ class SignalHandler:
     async def on_telegram_message(self, sender: str, text: str) -> None:
 
         """Telegram 监听器的回调入口。"""
-
+        self._require_ready()
         try:
 
             await self._处理信号(sender, text)
@@ -156,6 +167,8 @@ class SignalHandler:
     async def on_web_signal(self, symbol: str, price: float, alert_count: int = 1, score: int = 0) -> str:
 
         """返回开单结果: 已开单 / 跳过 / 失败"""
+
+        self._require_ready()
 
         self._trade_result = None
 
