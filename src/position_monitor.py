@@ -369,7 +369,7 @@ class PositionMonitor:
                         await self._update_sl(symbol, abs(cur_qty), effective_sl, current_profit)
                         self._current_sl[symbol] = effective_sl
                     else:
-                        logger.info(
+                        logger.debug(
                             "[TRAIL SKIP] %s NewSL=%.8f CurrentSL=%.8f Diff=%.2f%% < Threshold=%.1f%%",
                             symbol, effective_sl, current,
                             (effective_sl / current - 1) * 100 if current > 0 else 0,
