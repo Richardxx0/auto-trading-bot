@@ -164,24 +164,24 @@ class ExchangeClient:
             print(f"\u635f\u6b62\u6302\u5355\u5931\u8d25 {symbol}: {exc}")
             return None
 
-   def cancel_all_stop_loss(self, symbol: str) -> bool:
-       try:
-           orders = self._exch.fetch_open_orders(symbol)
-           for o in orders:
-                 if o.get("triggerPrice") or o.get("stopPrice"):
-                   self._exch.cancel_order(id=o["id"], symbol=symbol)
-           return True
-       except Exception:
-           return False
-   def cancel_all_take_profits(self, symbol: str) -> bool:
-       try:
-           orders = self._exch.fetch_open_orders(symbol)
-           for o in orders:
-                 if o.get("triggerPrice") or o.get("stopPrice"):
-                   self._exch.cancel_order(id=o["id"], symbol=symbol)
-           return True
-       except Exception:
-           return False
+    def cancel_all_stop_loss(self, symbol: str) -> bool:
+        try:
+            orders = self._exch.fetch_open_orders(symbol)
+            for o in orders:
+                if o.get("triggerPrice") or o.get("stopPrice"):
+                    self._exch.cancel_order(id=o["id"], symbol=symbol)
+            return True
+        except Exception:
+            return False
+    def cancel_all_take_profits(self, symbol: str) -> bool:
+        try:
+            orders = self._exch.fetch_open_orders(symbol)
+            for o in orders:
+                if o.get("triggerPrice") or o.get("stopPrice"):
+                    self._exch.cancel_order(id=o["id"], symbol=symbol)
+            return True
+        except Exception:
+            return False
 
 
     def fetch_open_interest(self, symbol: str) -> Optional[float]:
