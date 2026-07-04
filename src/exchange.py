@@ -383,7 +383,6 @@ class ExchangeClient:
                 side=side,
                 amount=qty,
                 params={
-                    "reduceOnly": True,
                     "positionSide": pos_side,
                 },
             )
