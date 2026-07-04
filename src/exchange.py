@@ -168,7 +168,7 @@ class ExchangeClient:
         try:
             orders = self._exch.fetch_open_orders(symbol)
             for o in orders:
-                if o.get("type") == "STOP_MARKET" and o.get("side") == "SELL":
+                if o.get("type") in ("STOP_MARKET", "STOP", "TAKE_PROFIT_MARKET"):
                     self._exch.cancel_order(id=o["id"], symbol=symbol)
             return True
         except Exception:
@@ -204,6 +204,7 @@ class ExchangeClient:
         }
 
         self.set_leverage(symbol, self._cfg.leverage)
+        self.cancel_all_stop_loss(symbol)
 
         qty = float(self._exch.amount_to_precision(symbol, quantity))
         qty = self._cap_qty(symbol, qty)
@@ -265,6 +266,7 @@ class ExchangeClient:
     ) -> dict[str, Any]:
         """挂限价买入单（仅挂单，不设止盈止损）。返回订单信息。"""
         self.set_leverage(symbol, self._cfg.leverage)
+        self.cancel_all_stop_loss(symbol)
 
         qty = float(self._exch.amount_to_precision(symbol, quantity))
         if qty <= 0:
@@ -360,6 +362,7 @@ class ExchangeClient:
                 result["success"] = True
                 return result
 
+
             # 2. 决定买卖方向和持仓方向（LONG-only 系统）
             if not pos_side or pos_side == "BOTH":
                 pos_side = "LONG"
@@ -395,6 +398,19 @@ class ExchangeClient:
         except Exception as exc:
             logger.error("全额平仓失败 %s: %s", symbol, exc)
             result["error"] = str(exc)
+
+        # ?????????/???
+        try:
+            verify = self._exch.fetch_positions([symbol])
+            v_amt = 0.0
+            for v in verify:
+                v_amt = abs(float(v.get("contracts", 0) or v.get("positionAmt", 0) or 0))
+                if v_amt > 0:
+                    break
+            if v_amt <= 0:
+                self.cancel_all_stop_loss(symbol)
+        except Exception:
+            pass
 
         return result
 
