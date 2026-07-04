@@ -164,24 +164,24 @@ class ExchangeClient:
             print(f"\u635f\u6b62\u6302\u5355\u5931\u8d25 {symbol}: {exc}")
             return None
 
-    def cancel_all_stop_loss(self, symbol: str) -> bool:
-        try:
-            orders = self._exch.fetch_open_orders(symbol)
-            for o in orders:
-                if o.get("type") in ("STOP_MARKET", "STOP", "TAKE_PROFIT_MARKET"):
-                    self._exch.cancel_order(id=o["id"], symbol=symbol)
-            return True
-        except Exception:
-            return False
-    def cancel_all_take_profits(self, symbol: str) -> bool:
-        try:
-            orders = self._exch.fetch_open_orders(symbol)
-            for o in orders:
-                if o.get("type") == "TAKE_PROFIT_MARKET" and o.get("side") == "SELL":
-                    self._exch.cancel_order(id=o["id"], symbol=symbol)
-            return True
-        except Exception:
-            return False
+   def cancel_all_stop_loss(self, symbol: str) -> bool:
+       try:
+           orders = self._exch.fetch_open_orders(symbol)
+           for o in orders:
+                 if o.get("triggerPrice") or o.get("stopPrice"):
+                   self._exch.cancel_order(id=o["id"], symbol=symbol)
+           return True
+       except Exception:
+           return False
+   def cancel_all_take_profits(self, symbol: str) -> bool:
+       try:
+           orders = self._exch.fetch_open_orders(symbol)
+           for o in orders:
+                 if o.get("triggerPrice") or o.get("stopPrice"):
+                   self._exch.cancel_order(id=o["id"], symbol=symbol)
+           return True
+       except Exception:
+           return False
 
 
     def fetch_open_interest(self, symbol: str) -> Optional[float]:
@@ -465,9 +465,9 @@ class ExchangeClient:
                     params={"stopPrice": sl_rounded, "positionSide": "LONG"},
                 )
                 results["stop_loss"] = sl_order
-                print(f"[DEBUG_CONTROL] {symbol} STOP_MARKET 止损单返回: type={type(sl_order)} value={sl_order}")
+                logger.debug("[DEBUG_CONTROL] %s STOP_MARKET ?????: order_id=%s", symbol, sl_order.get("id", "N/A") if isinstance(sl_order, dict) else "N/A")
                 if not sl_order or 'id' not in sl_order:
-                    print(f"[CRITICAL_WARNING] !!! 测试网静默拒绝了 {symbol} 的 STOP_MARKET 订单 !!!")
+                    logger.warning("[CRITICAL_WARNING] !!! ???????? %s ? STOP_MARKET ?? !!!", symbol)
                     results["stop_loss"] = None
                 else:
                     logger.info(">>> 止损挂单成功: 价格=%s 订单号=%s",
