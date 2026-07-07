@@ -84,6 +84,9 @@ class PositionReplacementManager:
             elif hold_h >= 24 and pnl_pct < 0.05:
                 priority = 60
                 reason = "timeout24h"
+            elif hold_h >= 3 and pnl_pct < 0.01:
+                priority = 40
+                reason = "light"
             else:
                 priority = 0
                 reason = ""

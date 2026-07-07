@@ -113,6 +113,7 @@ class ExchangeClient:
 
     def set_leverage(self, symbol: str, leverage: int) -> bool:
         """设置合约杠杆倍数。"""
+        self._set_margin_mode(symbol, "CROSSED")
         try:
             self._exch.set_leverage(leverage, symbol)
             logger.info("合约 %s 杠杆设为 %dx", symbol, leverage)
@@ -120,6 +121,20 @@ class ExchangeClient:
         except Exception as exc:
             logger.warning("设置 %s 杠杆失败: %s", symbol, exc)
             return False
+
+
+
+    def _set_margin_mode(self, symbol: str, mode: str = "CROSSED") -> None:
+        """设置保证金模式（全仓/逐仓）"""
+        try:
+            self._exch.set_margin_mode(mode, symbol)
+            logger.info("合约 %s 保证金模式已设为全仓", symbol)
+        except Exception as exc:
+            err = str(exc).lower()
+            if "no need" in err:
+                pass  # 已经是全仓
+            else:
+                logger.warning("设置保证金模式失败 %s: %s", symbol, exc)
 
     def query_position(self, symbol: str) -> Optional[dict]:
         """查询 *symbol* 的当前持仓。有持仓返回字典，无持仓返回 None。"""
@@ -183,6 +198,11 @@ class ExchangeClient:
         except Exception:
             return False
 
+    def cleanup_symbol(self, symbol: str) -> None:
+        """Cleanup: cancel all stop/tp orders for a symbol"""
+        self.cancel_all_stop_loss(symbol)
+        self.cancel_all_take_profits(symbol)
+        logger.info("Cleanup %s: all orders cancelled", symbol)
 
     def fetch_open_interest(self, symbol: str) -> Optional[float]:
         try:
@@ -360,6 +380,7 @@ class ExchangeClient:
             if pos_amt <= 0:
                 logger.info("close_position_full: %s 无持仓，跳过", symbol)
                 result["success"] = True
+                self.cleanup_symbol(symbol)
                 return result
 
 
@@ -407,7 +428,7 @@ class ExchangeClient:
                 if v_amt > 0:
                     break
             if v_amt <= 0:
-                self.cancel_all_stop_loss(symbol)
+                self.cleanup_symbol(symbol)
         except Exception:
             pass
 

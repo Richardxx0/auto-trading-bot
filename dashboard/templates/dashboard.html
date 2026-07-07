@@ -497,17 +497,6 @@ function updateStructureData(totalEquityStr, coinDataArray) {
     });
 }
 
-// 核心修改 7：修复延迟逻辑，统一底层更新函数，不再预留死数据，纯外源驱动
-function updateExchangeDelay(exchange, ms) {
-    var el = document.getElementById('delay-' + exchange);
-    if (!el) return;
-    el.innerText = ms + ' ms';
-    if (ms < 50) { el.className = 'text-emerald-400 font-bold'; el.classList.remove('blink'); }
-    else if (ms < 150) { el.className = 'text-amber-400 font-bold'; el.classList.remove('blink'); }
-    else { el.className = 'text-rose-500 font-bold animate-pulse'; el.classList.add('blink'); }
-}
-
-
 // 本地默认兜底计算持仓占比（如果没有真实的外源全资产账户数据灌入，才显示此部分）
 function updateCharts() {
     if (!structChart || window.hasExternalStructureData) return;

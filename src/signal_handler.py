@@ -421,6 +421,60 @@ class SignalHandler:
 
         analysis = await self._analyzer.analyze(contract_symbol, self._cfg)
 
+                # ---- SCORER (decision mode: replaces filters) ----
+        _score_result = None
+        try:
+            from src.scorer import evaluate_signal
+            analysis["_symbol"] = contract_symbol
+            _ac = 0
+            try:
+                _ac = alert_count
+            except NameError:
+                try:
+                    _ac = sig_count
+                except NameError:
+                    pass
+            _score_result = evaluate_signal(analysis, _ac, log_detail=True)
+        except Exception as exc:
+            logger.warning("[SCORE] exception: %s", exc)
+        try:
+            from src.scorer import evaluate_signal
+            analysis["_symbol"] = contract_symbol
+            _ac = 0
+            try:
+                _ac = alert_count
+            except NameError:
+                try:
+                    _ac = sig_count
+                except NameError:
+                    pass
+            evaluate_signal(analysis, _ac, log_detail=True)
+        except Exception:
+            pass
+
+                # ---- SCORER (decision mode: replaces filters) ----
+        _score_result = None
+        try:
+            from src.scorer import evaluate_signal
+            analysis["_symbol"] = contract_symbol
+            _ac = 0
+            try:
+                _ac = alert_count
+            except NameError:
+                try:
+                    _ac = sig_count
+                except NameError:
+                    pass
+            _score_result = evaluate_signal(analysis, _ac, log_detail=True)
+        except Exception as exc:
+            logger.warning("[SCORE] exception: %s", exc)
+        from src.scorer import evaluate_signal
+        try:
+            analysis["_symbol"] = contract_symbol
+            _sr = evaluate_signal(analysis, alert_count, log_detail=True)
+        except Exception:
+            pass
+
         raw_regime = analysis.get("regime","RANGING")
 
         raw_strength = analysis.get("regime_strength", "MEDIUM")
@@ -450,6 +504,20 @@ class SignalHandler:
 
 
         # ════════════════════════════════════════════
+
+        # ---- 同币种连续亏损熔断 ----
+        from dashboard import trade_store as _ts
+        _recent = [t for t in _ts.load_all()
+                   if t.get("symbol", "").endswith(contract_symbol)
+                   and t.get("status") == "CLOSED"][-5:]
+        _losses = sum(1 for t in _recent if (t.get("realized_pnl") or 0) < 0)
+        if _losses >= self._cfg.max_consecutive_losses:
+            logger.warning(
+                "[FUSE] %s 最近%d笔中%d笔亏损, 跳过",
+                contract_symbol, len(_recent), _losses,
+            )
+            self._标记去重(contract_symbol, sig_type, sig_count)
+            return
 
         # 第8步A+：市场状态稳定确认（新增）
 
@@ -583,6 +651,8 @@ class SignalHandler:
         # ════════════════════════════════════════════
 
         risk_multiplier = 1.0
+        if _score_result is not None:
+            risk_multiplier = min(risk_multiplier, _risk_mult)
 
 
 
@@ -934,6 +1004,37 @@ class SignalHandler:
 
         analysis = await self._analyzer.analyze(contract_symbol, self._cfg)
 
+                # ---- SCORER (decision mode: replaces filters) ----
+        _score_result = None
+        try:
+            from src.scorer import evaluate_signal
+            analysis["_symbol"] = contract_symbol
+            _ac = 0
+            try:
+                _ac = alert_count
+            except NameError:
+                try:
+                    _ac = sig_count
+                except NameError:
+                    pass
+            _score_result = evaluate_signal(analysis, _ac, log_detail=True)
+        except Exception as exc:
+            logger.warning("[SCORE] exception: %s", exc)
+        try:
+            from src.scorer import evaluate_signal
+            analysis["_symbol"] = contract_symbol
+            _ac = 0
+            try:
+                _ac = alert_count
+            except NameError:
+                try:
+                    _ac = sig_count
+                except NameError:
+                    pass
+            evaluate_signal(analysis, _ac, log_detail=True)
+        except Exception:
+            pass
+
         raw_regime = analysis.get("regime","RANGING")
 
         raw_strength = analysis.get("regime_strength", "MEDIUM")
@@ -1096,6 +1197,8 @@ class SignalHandler:
         # ════════════════════════════════════════════
 
         risk_multiplier = 1.0
+        if _score_result is not None:
+            risk_multiplier = min(risk_multiplier, _risk_mult)
 
 
 

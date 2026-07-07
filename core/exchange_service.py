@@ -98,6 +98,16 @@ class ExchangeService:
         except Exception:
             return 0.0
 
+
+
+    async def get_24h_volume(self, symbol: str) -> float:
+        try:
+            return await self.run(
+                self._exch.get_24h_volume, symbol,
+                timeout=self.TIMEOUTS["ticker"],
+            )
+        except Exception:
+            return 0.0
     async def query_position(self, symbol: str) -> Optional[dict]:
         try:
             return await self.run(
@@ -149,6 +159,20 @@ class ExchangeService:
             return 0.0
 
     # ── 杠杆 ────────────────────────────────────────────────
+
+    async def set_margin_mode(self, symbol: str) -> bool:
+        try:
+            ok = await self.run(
+                self._exch.set_margin_mode, "cross", symbol,
+                timeout=self.TIMEOUTS["leverage"],
+            )
+            return True
+        except Exception as exc:
+            err = str(exc)
+            if "-4046" in err:
+                return True
+            logger.warning("设置 %s 保证金模式失败: %s", symbol, exc)
+            return False
 
     async def set_leverage(self, symbol: str, leverage: int) -> bool:
         try:

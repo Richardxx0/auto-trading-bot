@@ -1,5 +1,5 @@
 from typing import Optional
-﻿"""网页信号监听器 —— 轮询 yss-signal.com API，检测新币种信号。
+"""网页信号监听器 —— 轮询 yss-signal.com API，检测新币种信号。
 
 用法：
     listener = WebSignalListener(email, password, on_signal_callback)

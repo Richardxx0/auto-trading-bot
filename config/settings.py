@@ -69,15 +69,15 @@ class Config:
 
     # ?????? ????????????????????????????????????
     # ?????????????????????????????? trailing??.10 = 10%
-    trailing_trigger_pct: float = 0.10
+    trailing_trigger_pct: float = 0.06
     replace_threshold: float = 1.5
     replace_cooldown_minutes: int = 30
-    max_replacements_per_day: int = 5
+    max_replacements_per_day: int = 999
     min_position_age_minutes: int = 30
     position_reconcile_interval: int = 60
     enable_position_replacement: bool = False
     # ?????????????????????????????????????????????
-    trailing_callback_pct: float = 0.10
+    trailing_callback_pct: float = 0.05
     # ??????????????????????????????0.003 = 0.3%
     trailing_update_threshold: float = 0.003
 
@@ -110,6 +110,10 @@ class Config:
     regime_min_confirm_bars: int = 2
 
     # ── 技术分析参数 ──────────────────────────────
+    # 市场状态确认次数（1=关闭双重确认）
+    market_state_confirm: int = 1
+
+    # ── 技术分析参数
     # K线周期（用于主趋势判断）
     analysis_timeframe: str = "4h"
     # EMA 快线周期
@@ -203,8 +207,8 @@ def load_config(env_file: Optional[str] = None) -> Config:
         max_margin_pct=float(os.environ.get("MAX_MARGIN_PCT", "0.10")),
        trailing_stop_activation_pct=float(os.environ.get("TRAILING_STOP_ACTIVATION_PCT", "0.012")),
         trailing_stop_distance_pct=float(os.environ.get("TRAILING_STOP_DISTANCE_PCT", "0.002")),
-        trailing_trigger_pct=float(os.environ.get("TRAILING_TRIGGER_PCT", "0.10")),
-        trailing_callback_pct=float(os.environ.get("TRAILING_CALLBACK_PCT", "0.10")),
+        trailing_trigger_pct=float(os.environ.get("TRAILING_TRIGGER_PCT", "0.06")),
+        trailing_callback_pct=float(os.environ.get("TRAILING_CALLBACK_PCT", "0.05")),
         trailing_update_threshold=float(os.environ.get("TRAILING_UPDATE_THRESHOLD", "0.003")),
         position_monitor_interval=int(os.environ.get("POSITION_MONITOR_INTERVAL", "5")),
         peak_state_file=os.environ.get("PEAK_STATE_FILE", "data/peak_prices.json"),
