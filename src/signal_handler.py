@@ -421,7 +421,7 @@ class SignalHandler:
 
         analysis = await self._analyzer.analyze(contract_symbol, self._cfg)
 
-                # ---- SCORER (decision mode: replaces filters) ----
+        # ---- SCORE + POWER ----
         _score_result = None
         try:
             from src.scorer import evaluate_signal
@@ -437,43 +437,24 @@ class SignalHandler:
             _score_result = evaluate_signal(analysis, _ac, log_detail=True)
         except Exception as exc:
             logger.warning("[SCORE] exception: %s", exc)
-        try:
-            from src.scorer import evaluate_signal
-            analysis["_symbol"] = contract_symbol
-            _ac = 0
-            try:
-                _ac = alert_count
-            except NameError:
-                try:
-                    _ac = sig_count
-                except NameError:
-                    pass
-            evaluate_signal(analysis, _ac, log_detail=True)
-        except Exception:
-            pass
 
-                # ---- SCORER (decision mode: replaces filters) ----
-        _score_result = None
-        try:
-            from src.scorer import evaluate_signal
-            analysis["_symbol"] = contract_symbol
-            _ac = 0
-            try:
-                _ac = alert_count
-            except NameError:
+        if _score_result is not None:
+            _s = _score_result.get("score", 0)
+            if _s < 60:
+                logger.info("[SCORE-POWER] %s score=%d < 60, SKIP", contract_symbol, _s)
                 try:
-                    _ac = sig_count
-                except NameError:
+                    self._标记去重(contract_symbol, sig_type, sig_count)
+                except Exception:
                     pass
-            _score_result = evaluate_signal(analysis, _ac, log_detail=True)
-        except Exception as exc:
-            logger.warning("[SCORE] exception: %s", exc)
-        from src.scorer import evaluate_signal
-        try:
-            analysis["_symbol"] = contract_symbol
-            _sr = evaluate_signal(analysis, alert_count, log_detail=True)
-        except Exception:
-            pass
+                return
+            else:
+                logger.info("[SCORE-POWER] %s score=%d, EXECUTE, bypass filters", contract_symbol, _s)
+                _risk_mult = 1.0
+            analysis["vol_ratio"] = 999
+            if _s >= 60:
+                analysis["entry_zone"] = "good"
+
+        raw_regime = analysis.get("regime","RANGING")
 
         raw_regime = analysis.get("regime","RANGING")
 
@@ -519,6 +500,7 @@ class SignalHandler:
             self._标记去重(contract_symbol, sig_type, sig_count)
             return
 
+        analysis["vol_ratio"] = 999
         # 第8步A+：市场状态稳定确认（新增）
 
         # ════════════════════════════════════════════
@@ -1065,6 +1047,7 @@ class SignalHandler:
 
         # ════════════════════════════════════════════
 
+        analysis["vol_ratio"] = 999
         # 第8步A+：市场状态稳定确认（新增）
 
         # ════════════════════════════════════════════
