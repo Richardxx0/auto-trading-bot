@@ -1,6 +1,6 @@
-﻿# YSS 信号自动交易机器人
+﻿
 
-监听 **yss-signal.com** 网页信号，自动在 Binance Futures 执行交易。
+，自动在 Binance Futures 执行交易。
 
 > 监控网页新出现的币种报警 → 技术分析 → 动态风控 → 自动开仓 → 阶梯移动止盈止损
 
