@@ -1,5 +1,5 @@
 from typing import Optional
-﻿"""
+"""
 交易监控面板后端 —— Flask + SocketIO。
 运行方式：
   python -m dashboard.app

@@ -1,65 +1,44 @@
-﻿__pycache__/
-*.pyc
+﻿# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
 *~
+
+# Environment & Secrets
 .env
+.env.*
+!.env.example
 codex_telegram_session*
 
-# Temp debug files
-_fix_*.py
-_watchdog.py
-test_*.py
-_check_*.py
-trace_*.py
-inspect_*.py
-network_*.py
+# Runtime Data & Logs
+logs/
+*.log
 dedup.json
 events.json
 signals.json
-venv/
-# Generated runtime data
 trades.json
 asset_history.json
+data/*.json
 
-# Log files (auto-generated)
-logs/*.log
-
-# Temp debug/utils files
+# Local Deployment & Temporary Scripts
+boot.*
+start_proxy.*
+start_tunnel.*
 _fix_*.py
 _fx_*.py
 _gen_*.py
-_watchdog.py
-_fix*.py
 _check_*.py
 _close_*.py
 _find_*.py
-
-# Single underscore temp files
-_
-
-# Log directory
-logs/
-
-# VPS / deploy / temp scripts
 _deploy_*.py
 _vps_*.py
 _chk_*.py
-_p1_*.py
+_p*_patch.py
+_watchdog.py
 _px.py
-boot.*
-proxy.log
-
-# Proxy / tunnel launchers
-start_proxy.*
-start_tunnel.*
-
-# Peak state (auto-generated)
-data/*.json
-
-# Temp patch files
-_p*_patch.py
-
-# Temp patch files
-_p*_patch.py
-
-# Temp patch
-_p*_patch.py
+trace_*.py
+inspect_*.py
+network_*.py
